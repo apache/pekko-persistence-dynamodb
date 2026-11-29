@@ -94,6 +94,13 @@ It is ok to work on a public feature branch in the GitHub repository. Something 
 
 Also, to facilitate both well-formed commits and working together, the ``wip`` and ``feature``/``topic`` identifiers also have special meaning.   Any branch labelled with ``wip`` is considered “git-unstable” and may be rebased and have its history rewritten.   Any branch with ``feature``/``topic`` in the name is considered “stable” enough for others to depend on when a group is working on a feature.
 
+## Pull request titles
+
+A type prefix is optional. Both `Clarify journal setup` and
+`doc: clarify journal setup` are descriptive pull request titles.
+Individual commits do not need a type prefix. When squash-merging, maintainers can edit
+the final commit subject to describe the change.
+
 ## Creating Commits And Writing Commit Messages
 
 Follow these guidelines when creating public commits and writing commit messages.
