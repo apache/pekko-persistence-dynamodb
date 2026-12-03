@@ -14,7 +14,7 @@ addSbtPlugin("com.github.sbt" % "sbt-java-formatter" % "0.14.0")
 addSbtPlugin("com.github.pjfanning" % "sbt-source-dist" % "0.2.0")
 addSbtPlugin("com.github.pjfanning" % "sbt-pekko-build" % "0.6.0")
 addSbtPlugin("com.github.sbt" % "sbt-dynver" % "5.2.0")
-addSbtPlugin("net.bzzt" % "sbt-reproducible-builds" % "0.36")
+addSbtPlugin("net.bzzt" % "sbt-reproducible-builds" % "0.37")
 
 // https://eed3si9n.com/reducing-scaladoc-file-size-with-sbt-salad-days/
 addSbtPlugin("com.eed3si9n" % "sbt-salad-days" % "0.2.0")
