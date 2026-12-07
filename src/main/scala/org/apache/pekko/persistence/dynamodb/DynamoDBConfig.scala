@@ -82,15 +82,23 @@ final class DynamoDBClientConfig(c: Config) {
    */
   val ignoredSettings: List[String] = DynamoDBClientConfig.UnsupportedKeys.filter(isSet)
 
+  /**
+   * In the AWS SDK v1 a timeout of 0, or a negative one, meant "no limit". The AWS SDK v2 rejects such a
+   * value, so it is left unset instead. That is the same thing for the API call timeouts and the connection
+   * lifetime, which are unlimited by default, and falls back to the AWS SDK default for the others.
+   */
+  private def limited(d: Option[JDuration]): Option[JDuration] = d.filter(x => !x.isZero && !x.isNegative)
+
   private[dynamodb] def configure(http: NettyNioAsyncHttpClient.Builder): NettyNioAsyncHttpClient.Builder = {
     maxConnections.foreach(n => http.maxConcurrency(n))
-    connectionTimeout.foreach(http.connectionTimeout)
-    socketTimeout.foreach { d =>
+    limited(connectionTimeout).foreach(http.connectionTimeout)
+    // the one timeout the AWS SDK v2 does let 0 disable
+    socketTimeout.filterNot(_.isNegative).foreach { d =>
       http.readTimeout(d)
       http.writeTimeout(d)
     }
-    connectionTtl.foreach(http.connectionTimeToLive)
-    connectionMaxIdle.foreach(http.connectionMaxIdleTime)
+    limited(connectionTtl).foreach(http.connectionTimeToLive)
+    limited(connectionMaxIdle).foreach(http.connectionMaxIdleTime)
     useReaper.foreach(b => http.useIdleConnectionReaper(b))
     useTcpKeepAlive.foreach(b => http.tcpKeepAlive(b))
     proxyHost.foreach { host =>
@@ -105,8 +113,8 @@ final class DynamoDBClientConfig(c: Config) {
 
   private[dynamodb] def configure(
       overrides: ClientOverrideConfiguration.Builder): ClientOverrideConfiguration.Builder = {
-    clientExecutionTimeout.foreach(overrides.apiCallTimeout)
-    requestTimeout.foreach(overrides.apiCallAttemptTimeout)
+    limited(clientExecutionTimeout).foreach(overrides.apiCallTimeout)
+    limited(requestTimeout).foreach(overrides.apiCallAttemptTimeout)
     userAgent.foreach(overrides.putAdvancedOption(SdkAdvancedClientOption.USER_AGENT_PREFIX, _))
     overrides.retryStrategy(maxErrorRetry match {
       case Some(n) => AwsRetryStrategy.standardRetryStrategy().toBuilder.maxAttempts(n + 1).build()

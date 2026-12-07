@@ -70,6 +70,15 @@ configuration. Every key still defaults to `default`, which keeps the AWS SDK de
 | `proxy-host`, `proxy-port`, `proxy-username`, `proxy-password` | HTTP proxy                       |
 | `user-agent`                 | Prefix for the `User-Agent` header                                 |
 
+The AWS SDK v1 treated a timeout of `0` (or a negative one) as "no limit"; the AWS SDK v2 rejects such
+a value. A configuration that uses one keeps working:
+
+- `client-execution-timeout`, `request-timeout` and `connection-ttl` are left unset, which is still
+  "no limit" in the AWS SDK v2.
+- `socket-timeout = 0` still disables the read and write timeouts.
+- `connection-timeout` and `connection-max-idle-millis` cannot be unlimited in the AWS SDK v2, so they
+  fall back to the AWS SDK default.
+
 These keys have no AWS SDK v2 equivalent. They are accepted so that existing configuration still
 loads, but they are ignored, and a warning is logged at startup for each one that is set:
 `local-address`, `preemptive-basic-proxy-auth`, `protocol`, `proxy-domain`, `proxy-workstation`,

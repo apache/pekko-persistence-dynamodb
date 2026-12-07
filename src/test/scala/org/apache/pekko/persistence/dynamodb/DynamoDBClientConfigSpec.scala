@@ -20,6 +20,7 @@ package org.apache.pekko.persistence.dynamodb
 import java.time.{ Duration => JDuration }
 
 import software.amazon.awssdk.core.client.config.{ ClientOverrideConfiguration, SdkAdvancedClientOption }
+import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient
 import software.amazon.awssdk.regions.Region
 
 import org.apache.pekko
@@ -112,6 +113,30 @@ class DynamoDBClientConfigSpec extends AnyWordSpec with Matchers {
       overrides.apiCallTimeout().get shouldBe JDuration.ofSeconds(10)
       overrides.apiCallAttemptTimeout().get shouldBe JDuration.ofSeconds(2)
       overrides.advancedOption(SdkAdvancedClientOption.USER_AGENT_PREFIX).get shouldBe "my-app"
+    }
+
+    "leave a timeout unset when it is disabled with 0 or a negative value, as it was in 1.x" in {
+      for (disabled <- Seq("0", "-1")) {
+        val client = journalClient(s"""
+          dynamodb-journal.aws-client-config {
+            client-execution-timeout = $disabled
+            request-timeout = $disabled
+          }""")
+        val overrides = client.configure(ClientOverrideConfiguration.builder()).build()
+        overrides.apiCallTimeout().isPresent shouldBe false
+        overrides.apiCallAttemptTimeout().isPresent shouldBe false
+      }
+    }
+
+    "build an HTTP client when 1.x values that mean 'no limit' are used" in {
+      val client = journalClient("""
+        dynamodb-journal.aws-client-config {
+          connection-timeout = 0
+          socket-timeout = 0
+          connection-ttl = -1
+          connection-max-idle-millis = 0
+        }""")
+      client.configure(NettyNioAsyncHttpClient.builder()).build().close()
     }
 
     "be inherited by the snapshot store and the read journal" in {
