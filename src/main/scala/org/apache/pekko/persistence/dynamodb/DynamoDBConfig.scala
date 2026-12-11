@@ -57,6 +57,7 @@ final class DynamoDBClientConfig(c: Config) {
 
   val maxConnections: Option[Int] = opt("max-connections")(_.getInt(_))
   val connectionTimeout: Option[JDuration] = millis("connection-timeout")
+  val connectionAcquisitionTimeout: Option[JDuration] = millis("connection-acquisition-timeout")
   val socketTimeout: Option[JDuration] = millis("socket-timeout")
   val clientExecutionTimeout: Option[JDuration] = millis("client-execution-timeout")
   val requestTimeout: Option[JDuration] = millis("request-timeout")
@@ -89,9 +90,23 @@ final class DynamoDBClientConfig(c: Config) {
    */
   private def limited(d: Option[JDuration]): Option[JDuration] = d.filter(x => !x.isZero && !x.isNegative)
 
+  /**
+   * The time allowed for getting a connection from the pool. In the AWS SDK v2 that includes opening a new
+   * connection, so a longer `connection-timeout` would be cut short by the AWS SDK default. The AWS SDK v1
+   * applied `connection-timeout` to waiting for the pool and to connecting separately, so twice the
+   * `connection-timeout` gives the same total. A short `connection-timeout` does not reduce the AWS SDK
+   * default, as requests that only had to queue for a connection would then fail.
+   */
+  private def acquisitionTimeout: Option[JDuration] =
+    limited(connectionAcquisitionTimeout).orElse(
+      limited(connectionTimeout)
+        .map(_.multipliedBy(2))
+        .filter(_.compareTo(DynamoDBClientConfig.SdkAcquisitionTimeout) > 0))
+
   private[dynamodb] def configure(http: NettyNioAsyncHttpClient.Builder): NettyNioAsyncHttpClient.Builder = {
     maxConnections.foreach(n => http.maxConcurrency(n))
     limited(connectionTimeout).foreach(http.connectionTimeout)
+    acquisitionTimeout.foreach(http.connectionAcquisitionTimeout)
     // the one timeout the AWS SDK v2 does let 0 disable
     socketTimeout.filterNot(_.isNegative).foreach { d =>
       http.readTimeout(d)
@@ -101,8 +116,10 @@ final class DynamoDBClientConfig(c: Config) {
     limited(connectionMaxIdle).foreach(http.connectionMaxIdleTime)
     useReaper.foreach(b => http.useIdleConnectionReaper(b))
     useTcpKeepAlive.foreach(b => http.tcpKeepAlive(b))
-    proxyHost.foreach { host =>
-      val proxy = ProxyConfiguration.builder().host(host)
+    // the AWS SDK looks up whatever is not set here in the system properties and environment variables
+    if (proxyHost.isDefined || proxyPort.isDefined || proxyUsername.isDefined || proxyPassword.isDefined) {
+      val proxy = ProxyConfiguration.builder()
+      proxyHost.foreach(proxy.host)
       proxyPort.foreach(p => proxy.port(p))
       proxyUsername.foreach(proxy.username)
       proxyPassword.foreach(proxy.password)
@@ -126,6 +143,7 @@ final class DynamoDBClientConfig(c: Config) {
     val found =
       maxConnections.map("max-connections:" + _) ++
       connectionTimeout.map("connection-timeout:" + _) ++
+      connectionAcquisitionTimeout.map("connection-acquisition-timeout:" + _) ++
       socketTimeout.map("socket-timeout:" + _) ++
       clientExecutionTimeout.map("client-execution-timeout:" + _) ++
       requestTimeout.map("request-timeout:" + _) ++
@@ -144,6 +162,9 @@ final class DynamoDBClientConfig(c: Config) {
 }
 
 object DynamoDBClientConfig {
+
+  // the AWS SDK v2 default for the Netty client's connectionAcquisitionTimeout
+  private val SdkAcquisitionTimeout: JDuration = JDuration.ofSeconds(10)
 
   /**
    * `aws-client-config` keys from version 1.x that have no AWS SDK v2 equivalent.

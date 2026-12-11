@@ -17,10 +17,13 @@
 
 package org.apache.pekko.persistence.dynamodb
 
+import java.lang.reflect.{ InvocationHandler, Method, Proxy => JProxy }
+import java.net.URI
 import java.time.{ Duration => JDuration }
 
 import software.amazon.awssdk.core.client.config.{ ClientOverrideConfiguration, SdkAdvancedClientOption }
-import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient
+import software.amazon.awssdk.http.SdkHttpConfigurationOption
+import software.amazon.awssdk.http.nio.netty.{ NettyNioAsyncHttpClient, ProxyConfiguration }
 import software.amazon.awssdk.regions.Region
 
 import org.apache.pekko
@@ -41,6 +44,37 @@ class DynamoDBClientConfigSpec extends AnyWordSpec with Matchers {
 
   private def journalClient(overrides: String): DynamoDBClientConfig =
     new DynamoDBJournalConfig(configWith(overrides).getConfig("dynamodb-journal")).client
+
+  /**
+   * What the plugin sets on the HTTP client builder, as the resolved options of the client are not accessible.
+   */
+  private def httpSettings(awsClientConfig: String): Map[String, AnyRef] = {
+    var settings = Map.empty[String, AnyRef]
+    val recorder = new InvocationHandler {
+      override def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef = {
+        settings += method.getName -> args.head
+        proxy
+      }
+    }
+    val builder = JProxy.newProxyInstance(getClass.getClassLoader,
+      Array[Class[?]](classOf[NettyNioAsyncHttpClient.Builder]), recorder)
+    journalClient(s"dynamodb-journal.aws-client-config { $awsClientConfig }")
+      .configure(builder.asInstanceOf[NettyNioAsyncHttpClient.Builder])
+    settings
+  }
+
+  private def proxySettings(awsClientConfig: String): Option[ProxyConfiguration] =
+    httpSettings(awsClientConfig).get("proxyConfiguration").map(_.asInstanceOf[ProxyConfiguration])
+
+  private def withSystemProperties[T](props: (String, String)*)(block: => T): T = {
+    val saved = props.map { case (k, _) => k -> Option(System.getProperty(k)) }
+    props.foreach { case (k, v) => System.setProperty(k, v) }
+    try block
+    finally saved.foreach {
+        case (k, Some(v)) => System.setProperty(k, v)
+        case (k, None)    => System.clearProperty(k)
+      }
+  }
 
   "DynamoDBClientConfig" should {
 
@@ -139,6 +173,57 @@ class DynamoDBClientConfigSpec extends AnyWordSpec with Matchers {
       client.configure(NettyNioAsyncHttpClient.builder()).build().close()
     }
 
+    "not touch the HTTP client settings, including the proxy, with the reference configuration" in {
+      httpSettings("") shouldBe empty
+    }
+
+    "combine a proxy port and credentials with a proxy host from the system properties" in {
+      withSystemProperties("http.proxyHost" -> "jvm.example.com", "http.proxyPort" -> "8080") {
+        val proxy = proxySettings("proxy-port = 3128, proxy-username = user, proxy-password = secret").get
+        proxy.host shouldBe "jvm.example.com"
+        proxy.port shouldBe 3128
+        proxy.username shouldBe "user"
+        proxy.password shouldBe "secret"
+      }
+    }
+
+    "take the proxy port from the system properties when only another proxy setting is given" in {
+      withSystemProperties("http.proxyHost" -> "jvm.example.com", "http.proxyPort" -> "8080") {
+        val proxy = proxySettings("proxy-username = user").get
+        proxy.host shouldBe "jvm.example.com"
+        proxy.port shouldBe 8080
+        proxy.username shouldBe "user"
+      }
+    }
+
+    "prefer the configured proxy host" in {
+      withSystemProperties("http.proxyHost" -> "jvm.example.com") {
+        proxySettings("proxy-host = plugin.example.com, proxy-port = 3128").get.host shouldBe "plugin.example.com"
+      }
+    }
+
+    "not let the pool cut the connection timeout short" in {
+      val settings = httpSettings("connection-timeout = 30000")
+      settings("connectionTimeout") shouldBe JDuration.ofSeconds(30)
+      settings("connectionAcquisitionTimeout") shouldBe JDuration.ofSeconds(60)
+    }
+
+    "not reduce the AWS SDK acquisition timeout for a short connection timeout" in {
+      // the limit that the plugin assumes is still the one of the AWS SDK
+      SdkHttpConfigurationOption.GLOBAL_HTTP_DEFAULTS.get(
+        SdkHttpConfigurationOption.CONNECTION_ACQUIRE_TIMEOUT) shouldBe JDuration.ofSeconds(10)
+      for (millis <- Seq(0, 500, 5000)) {
+        httpSettings(s"connection-timeout = $millis").get("connectionAcquisitionTimeout") shouldBe None
+      }
+    }
+
+    "use the configured acquisition timeout" in {
+      val settings = httpSettings("connection-timeout = 30000, connection-acquisition-timeout = 45000")
+      settings("connectionTimeout") shouldBe JDuration.ofSeconds(30)
+      settings("connectionAcquisitionTimeout") shouldBe JDuration.ofSeconds(45)
+      httpSettings("connection-acquisition-timeout = 0").get("connectionAcquisitionTimeout") shouldBe None
+    }
+
     "be inherited by the snapshot store and the read journal" in {
       val config = configWith("dynamodb-journal.aws-client-config.max-connections = 200")
       new DynamoDBSnapshotConfig(config.getConfig("dynamodb-snapshot-store")).client.maxConnections shouldBe Some(200)
@@ -156,6 +241,26 @@ class DynamoDBClientConfigSpec extends AnyWordSpec with Matchers {
         str should include("Region:eu-west-1")
         str should include("max-connections:200")
       }
+    }
+  }
+
+  "endpointUri" should {
+    "use HTTPS for an endpoint without a scheme, as in 1.x" in {
+      endpointUri("dynamodb.eu-west-1.amazonaws.com") shouldBe URI.create("https://dynamodb.eu-west-1.amazonaws.com")
+      endpointUri("localhost:8000") shouldBe URI.create("https://localhost:8000")
+    }
+
+    "keep the scheme of an endpoint that has one" in {
+      endpointUri("http://localhost:8000") shouldBe URI.create("http://localhost:8000")
+      endpointUri("https://example.com") shouldBe URI.create("https://example.com")
+    }
+  }
+
+  "the region example in the migration guide" should {
+    "set the region of every plugin" in {
+      val config = configWith("""dynamodb-journal.region = "eu-west-1"""")
+      for (plugin <- Seq("dynamodb-journal", "dynamodb-snapshot-store", "dynamodb-read-journal"))
+        config.getString(s"$plugin.region") shouldBe "eu-west-1"
     }
   }
 

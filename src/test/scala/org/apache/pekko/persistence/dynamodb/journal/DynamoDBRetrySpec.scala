@@ -18,6 +18,7 @@
 package org.apache.pekko.persistence.dynamodb.journal
 
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.{ Collections, Map => JMap }
 
@@ -25,17 +26,22 @@ import scala.concurrent.duration._
 import scala.concurrent.{ Await, ExecutionContext, Future }
 import scala.jdk.CollectionConverters._
 
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails
 import software.amazon.awssdk.core.exception.{ ApiCallAttemptTimeoutException, SdkClientException }
+import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient
 import software.amazon.awssdk.services.dynamodb.model._
 
 import org.apache.pekko
-import pekko.actor.ActorSystem
-import pekko.persistence.dynamodb.{ Item, N, S }
+import pekko.actor.{ ActorSystem, Scheduler }
+import pekko.event.{ LoggingAdapter, NoLogging }
+import pekko.persistence.dynamodb.{ DynamoDBConfig, Item, N, S }
 import pekko.testkit.TestKit
 
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpecLike
+
+import com.typesafe.config.ConfigFactory
 
 class DynamoDBRetrySpec extends TestKit(ActorSystem("DynamoDBRetrySpec")) with AnyWordSpecLike with Matchers
     with BeforeAndAfterAll {
@@ -104,6 +110,58 @@ class DynamoDBRetrySpec extends TestKit(ActorSystem("DynamoDBRetrySpec")) with A
     }
   }
 
+  private def serviceError(status: Int, code: String): Throwable =
+    DynamoDbException.builder().statusCode(status).message(code)
+      .awsErrorDetails(AwsErrorDetails.builder().errorCode(code).errorMessage(code).build()).build()
+
+  /**
+   * An offline client whose requests fail with each of `failures` in turn and then succeed.
+   */
+  private class FakeClient(failures: Throwable*) extends DynamoDbAsyncClient {
+    val calls = new AtomicInteger
+    override def serviceName: String = "dynamodb"
+    override def close(): Unit = ()
+    override def getItem(request: GetItemRequest): CompletableFuture[GetItemResponse] = {
+      val call = calls.getAndIncrement()
+      if (call < failures.size) CompletableFuture.failedFuture(failures(call))
+      else CompletableFuture.completedFuture(GetItemResponse.builder().build())
+    }
+  }
+
+  private class FakeHelper(override val dynamoDB: DynamoDbAsyncClient)(implicit override val ec: ExecutionContext)
+      extends DynamoDBHelper {
+    override val scheduler: Scheduler = system.scheduler
+    override val log: LoggingAdapter = NoLogging
+    override val settings: DynamoDBConfig =
+      new DynamoDBJournalConfig(ConfigFactory.defaultReference().getConfig("dynamodb-journal"))
+  }
+
+  private def getItem(client: DynamoDbAsyncClient): GetItemResponse =
+    Await.result(new FakeHelper(client).getItem(GetItemRequest.builder().tableName(Table).build()), 3.seconds)
+
+  "DynamoDBHelper" should {
+
+    "retry requests that fail with retriable service errors" in {
+      val client = new FakeClient(
+        serviceError(500, "InternalFailure"),
+        serviceError(400, "ThrottlingException"),
+        ReplicatedWriteConflictException.builder().statusCode(400).message("conflict").build())
+      getItem(client)
+      client.calls.get shouldBe 4
+    }
+
+    "not retry requests that fail with terminal service errors" in {
+      for (failure <- Seq(
+          serviceError(400, "ValidationException"),
+          ConditionalCheckFailedException.builder().statusCode(400).message("no").build())) {
+        val client = new FakeClient(failure)
+        val e = the[DynamoDBJournalFailure] thrownBy getItem(client)
+        e.getCause shouldBe failure
+        client.calls.get shouldBe 1
+      }
+    }
+  }
+
   "DynamoRetriableException" should {
 
     def retriable(ex: Throwable): Boolean = DynamoRetriableException.unapply(ex).isDefined
@@ -112,6 +170,27 @@ class DynamoDBRetrySpec extends TestKit(ActorSystem("DynamoDBRetrySpec")) with A
       retriable(ProvisionedThroughputExceededException.builder().message("slow down").build()) shouldBe true
       retriable(InternalServerErrorException.builder().message("oops").build()) shouldBe true
       retriable(DynamoDbException.builder().statusCode(503).message("unavailable").build()) shouldBe true
+    }
+
+    "retry a generic service error by its status" in {
+      for (status <- Seq(429, 500, 502, 503, 504))
+        withClue(status)(retriable(serviceError(status, "Unknown")) shouldBe true)
+      for (status <- Seq(400, 403, 404, 413, 501, 505))
+        withClue(status)(retriable(serviceError(status, "Unknown")) shouldBe false)
+    }
+
+    "retry the 400 errors that the AWS SDK retries by default" in {
+      retriable(ReplicatedWriteConflictException.builder().statusCode(400).message("conflict").build()) shouldBe true
+      for (code <- Seq("ThrottlingException", "Throttling", "ProvisionedThroughputExceededException",
+          "RequestLimitExceeded", "TransactionInProgressException", "RequestTimeout", "InternalError",
+          "RequestTimeTooSkewed"))
+        withClue(code)(retriable(serviceError(400, code)) shouldBe true)
+    }
+
+    "not retry terminal 400 errors" in {
+      for (code <- Seq("ValidationException", "ConditionalCheckFailedException", "ResourceNotFoundException",
+          "AccessDeniedException", "UnrecognizedClientException", "TransactionCanceledException"))
+        withClue(code)(retriable(serviceError(400, code)) shouldBe false)
     }
 
     "retry the transient client failures the AWS SDK no longer retries itself" in {

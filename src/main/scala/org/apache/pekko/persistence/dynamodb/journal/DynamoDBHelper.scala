@@ -40,16 +40,25 @@ private class RetryStateHolder(var retries: Int = 10, var backoff: FiniteDuratio
  * Auxiliary object to help determining whether we should retry on a certain throwable.
  *
  * The AWS SDK client does not retry by default (see `aws-client-config.max-error-retry`), so this also
- * covers the transient client-side failures that the SDK would otherwise retry itself.
+ * covers the failures that the SDK would otherwise retry itself.
  */
 @InternalApi
 private[journal] object DynamoRetriableException {
+
+  // the status codes and, besides throttling, the error codes that the AWS SDK retries by default
+  private val RetriableStatusCodes = Set(500, 502, 503, 504)
+  private val RetriableErrorCodes =
+    Set("PriorRequestNotComplete", "RequestTimeout", "RequestTimeoutException", "InternalError")
+
+  private def hasRetriableErrorCode(ex: DynamoDbException): Boolean =
+    ex.awsErrorDetails != null && RetriableErrorCodes.contains(ex.awsErrorDetails.errorCode)
+
   def unapply(ex: Throwable): Option[Throwable] = {
     ex match {
       // 50x network glitches
       case _: InternalServerErrorException =>
         Some(ex)
-      case dbe: DynamoDbException if dbe.statusCode() >= 502 && dbe.statusCode() <= 504 =>
+      case dbe: DynamoDbException if RetriableStatusCodes.contains(dbe.statusCode()) =>
         // retry on more common server errors
         Some(ex)
 
@@ -60,9 +69,16 @@ private[journal] object DynamoRetriableException {
         // rate of on-demand requests exceeds the allowed account throughput
         // and the table cannot be scaled further
         Some(ex)
-      case dbe: DynamoDbException
-          if dbe.awsErrorDetails != null && dbe.awsErrorDetails.errorCode == "ThrottlingException" =>
+      case dbe: DynamoDbException if dbe.isThrottlingException =>
         // rate of AWS requests exceeds the allowed throughput
+        Some(ex)
+
+      // errors that are retriable whatever their status, which is often 400
+      case dbe: DynamoDbException if dbe.isRetryableException || hasRetriableErrorCode(dbe) =>
+        // the AWS SDK marks them as such
+        Some(ex)
+      case dbe: DynamoDbException if dbe.isClockSkewException =>
+        // the AWS SDK corrects its clock offset when it sees this, so that the next attempt is signed correctly
         Some(ex)
 
       // client-side failures: a single attempt timed out, or the connection failed

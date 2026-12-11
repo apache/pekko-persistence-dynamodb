@@ -130,6 +130,13 @@ package object dynamodb {
             "See https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/region-selection.html")
       }
 
+  /**
+   * The AWS SDK v1 also accepted an endpoint without a scheme, such as `dynamodb.eu-west-1.amazonaws.com`,
+   * and used HTTPS for it by default. The AWS SDK v2 needs an absolute URI.
+   */
+  private[dynamodb] def endpointUri(endpoint: String): URI =
+    URI.create(if (endpoint.contains("://")) endpoint else "https://" + endpoint)
+
   private def sdkDefaultRegion(): Option[Region] =
     try Option(DefaultAwsRegionProviderChain.builder().build().getRegion)
     catch { case _: SdkClientException => None }
@@ -146,7 +153,7 @@ package object dynamodb {
     builder.region(resolveRegion(settings.Region, settings.Endpoint, () => sdkDefaultRegion(), log))
 
     if (settings.Endpoint.nonEmpty) {
-      builder.endpointOverride(URI.create(settings.Endpoint))
+      builder.endpointOverride(endpointUri(settings.Endpoint))
     }
 
     settings.client.ignoredSettings.foreach { key =>
