@@ -224,6 +224,13 @@ class DynamoDBClientConfigSpec extends AnyWordSpec with Matchers {
       httpSettings("connection-acquisition-timeout = 0").get("connectionAcquisitionTimeout") shouldBe None
     }
 
+    "derive the acquisition timeout from the connection timeout when it is not positive" in {
+      for (value <- Seq("default", "0", "-1")) {
+        val settings = httpSettings(s"connection-timeout = 30000, connection-acquisition-timeout = $value")
+        settings("connectionAcquisitionTimeout") shouldBe JDuration.ofSeconds(60)
+      }
+    }
+
     "be inherited by the snapshot store and the read journal" in {
       val config = configWith("dynamodb-journal.aws-client-config.max-connections = 200")
       new DynamoDBSnapshotConfig(config.getConfig("dynamodb-snapshot-store")).client.maxConnections shouldBe Some(200)

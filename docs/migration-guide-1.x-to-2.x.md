@@ -123,9 +123,11 @@ the AWS SDK's own retries are turned off (see [Retries](#retries)).
 The AWS SDK v1 used `connection-timeout` twice: for waiting until the connection pool had room, and then
 for establishing the connection. The AWS SDK v2 has a separate timeout for getting a connection from the
 pool, and that one includes establishing it. 2.x has a new key for it, `connection-acquisition-timeout`.
-When it is not set, it is twice the `connection-timeout`, which is the same total as in 1.x, but never
-less than the AWS SDK default of 10 seconds. If you set it, make it longer than `connection-timeout`, or
-it will cut that short. The AWS SDK default for `connection-timeout` itself is down from 10 seconds in v1
+When it is not set, or is set to `0` or a negative value, it is twice the `connection-timeout`, which is
+the same total as in 1.x, but never less than the AWS SDK default of 10 seconds. For example, with
+`connection-timeout = 30000`, `connection-acquisition-timeout` of `default`, `0` or `-1` all give 60
+seconds. If you set it to a positive value, make it longer than `connection-timeout`, or it will cut that
+short. The AWS SDK default for `connection-timeout` itself is down from 10 seconds in v1
 to 2 seconds in v2.
 
 The proxy settings can be set independently of each other. The AWS SDK looks up the missing ones in the
@@ -137,8 +139,10 @@ a value. A configuration that uses one keeps working:
 - `client-execution-timeout`, `request-timeout` and `connection-ttl` are left unset, which is still
   "no limit" in the AWS SDK v2.
 - `socket-timeout = 0` still disables the read and write timeouts.
-- `connection-timeout`, `connection-acquisition-timeout` and `connection-max-idle-millis` cannot be unlimited in the AWS SDK v2, so they
+- `connection-timeout` and `connection-max-idle-millis` cannot be unlimited in the AWS SDK v2, so they
   fall back to the AWS SDK default.
+- `connection-acquisition-timeout` cannot be unlimited either. It is treated as if it were not set, so it
+  is derived from `connection-timeout` as described above.
 
 These keys have no AWS SDK v2 equivalent. They are accepted so that existing configuration still
 loads, but they are ignored, and a warning is logged at startup for each one that is set:
