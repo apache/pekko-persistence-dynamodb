@@ -158,10 +158,8 @@ Anyone migrating from using akka-persistence-dynamodb should first upgrade to ak
 
 ### Dev Setup
 
-* Run `./docker-compose up` to download and start [Localstack](https://github.com/localstack/localstack/).
-* Make sure that env variables from .env.test are exported `source .env.test`
-* Now you are all set for running the test suite from `sbt`.
-* In order to stop the DynamoDB and clean up execute `./docker-compose down`.
+* The integration tests use [Testcontainers](https://www.testcontainers.org/) to start and stop a [DynamoDB local](https://hub.docker.com/r/amazon/dynamodb-local) container, so Docker needs to be running.
+* No other setup is needed. Run the test suite from `sbt` with `sbt test`.
 
 Please also read the [CONTRIBUTING.md](CONTRIBUTING.md) file.
 
