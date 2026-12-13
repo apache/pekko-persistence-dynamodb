@@ -14,7 +14,7 @@ Supported versions:
 - Java: `8+`
 - Amazon SDK for Java v1
 
-Apache Pekko Persistence DynamoDB 2.x is developed on the [main branch](https://github.com/apache/pekko-persistence-dynamodb/tree/main). It requires Pekko 2.0.x and Java 17, and it uses the Amazon SDK for Java v2, as the Amazon SDK for Java v1 reached [end of support on 31 December 2025](https://aws.amazon.com/blogs/developer/announcing-end-of-support-for-aws-sdk-for-java-v1-x-on-december-31-2025/). See the [1.x to 2.x migration guide](https://github.com/apache/pekko-persistence-dynamodb/blob/main/docs/migration-guide-1.x-to-2.x.md).
+Apache Pekko Persistence DynamoDB 2.x is developed on the [main branch](https://github.com/apache/pekko-persistence-dynamodb/tree/main). It requires Pekko 2.0.x and Java 17, and it uses the Amazon SDK for Java v2, as the Amazon SDK for Java v1 reached [end of support on 31 December 2025](https://aws.amazon.com/blogs/developer/announcing-end-of-support-for-aws-sdk-for-java-v1-x-on-december-31-2025/). See the [2.0.x release notes](https://github.com/apache/pekko-persistence-dynamodb/blob/main/docs/release-notes-2.0.md) and the [1.x to 2.x migration guide](https://github.com/apache/pekko-persistence-dynamodb/blob/main/docs/migration-guide-1.x-to-2.x.md).
 
 [![Build Status](https://github.com/apache/pekko-persistence-dynamodb/actions/workflows/check-build-test.yml/badge.svg?branch=1.1.x)](https://github.com/apache/pekko-persistence-dynamodb/actions)
 
