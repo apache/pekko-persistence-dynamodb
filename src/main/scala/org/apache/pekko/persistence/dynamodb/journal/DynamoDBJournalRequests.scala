@@ -26,10 +26,25 @@ import software.amazon.awssdk.services.dynamodb.model._
 import org.apache.pekko
 import pekko.Done
 import pekko.actor.ExtendedActorSystem
+import pekko.annotation.InternalApi
 import pekko.pattern.after
 import pekko.persistence.dynamodb._
 import pekko.persistence.{ AtomicWrite, PersistentRepr, SerializedEvent }
 import pekko.serialization.{ AsyncSerializer, Serialization, Serializers }
+
+/**
+ * INTERNAL API
+ */
+@InternalApi
+private[dynamodb] object DynamoDBJournalRequests {
+
+  /**
+   * The event attribute for the bytes of a [[pekko.persistence.SerializedEvent]] that was persisted
+   * as such. The array belongs to the caller, so it is copied when `defensiveCopy` is set.
+   */
+  def serializedEventData(serializedEvent: SerializedEvent, defensiveCopy: Boolean): AttributeValue =
+    if (defensiveCopy) B(serializedEvent.bytes) else unsafeB(serializedEvent.bytes)
+}
 
 trait DynamoDBJournalRequests extends DynamoDBRequests {
   this: DynamoDBJournal =>
@@ -176,6 +191,7 @@ trait DynamoDBJournalRequests extends DynamoDBRequests {
     try {
       val reprPayload: AnyRef = repr.payload.asInstanceOf[AnyRef]
       // a SerializedEvent is stored with the bytes, serializer id and manifest that it carries
+      val persistedAsSerializedEvent = reprPayload.isInstanceOf[SerializedEvent]
       val fut: Future[SerializedEvent] = reprPayload match {
         case serializedEvent: SerializedEvent => Future.successful(serializedEvent)
         case _                                =>
@@ -196,7 +212,10 @@ trait DynamoDBJournalRequests extends DynamoDBRequests {
 
       fut.map { serializedEvent =>
         val serialized = serializedEvent.bytes
-        val eventData = unsafeB(serialized)
+        val eventData =
+          if (persistedAsSerializedEvent)
+            DynamoDBJournalRequests.serializedEventData(serializedEvent, SerializedEventDefensiveCopy)
+          else unsafeB(serialized)
         val serializerId = N(serializedEvent.serializerId)
 
         val fieldLength = repr.persistenceId.getBytes.length + repr.sequenceNr.toString.getBytes.length +

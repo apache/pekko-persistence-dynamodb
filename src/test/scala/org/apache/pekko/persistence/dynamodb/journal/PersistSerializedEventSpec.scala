@@ -34,8 +34,21 @@ import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpecLike
 
-class PersistSerializedEventSpec
-    extends TestKit(ActorSystem("PersistSerializedEventSpec", PartialAsyncSerializationSpec.config))
+import com.typesafe.config.{ Config, ConfigFactory }
+
+object PersistSerializedEventSpec {
+  val defensiveCopyConfig = ConfigFactory
+    .parseString("my-dynamodb-journal.serialized-event-defensive-copy = on")
+    .withFallback(PartialAsyncSerializationSpec.config)
+}
+
+class PersistSerializedEventSpec extends AbstractPersistSerializedEventSpec(PartialAsyncSerializationSpec.config)
+
+class PersistSerializedEventDefensiveCopySpec
+    extends AbstractPersistSerializedEventSpec(PersistSerializedEventSpec.defensiveCopyConfig)
+
+abstract class AbstractPersistSerializedEventSpec(config: Config)
+    extends TestKit(ActorSystem("PersistSerializedEventSpec", config))
     with ImplicitSender
     with AnyWordSpecLike
     with BeforeAndAfterAll
