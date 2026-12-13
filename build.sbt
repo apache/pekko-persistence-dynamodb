@@ -11,7 +11,9 @@ import com.github.pjfanning.pekkobuild._
 import net.bzzt.reproduciblebuilds.ReproducibleBuildsPlugin.reproducibleBuildsCheckResolver
 
 val amzVersion = "1.12.791"
-val testcontainersScalaVersion = "0.43.0"
+val testcontainersScalaVersion = "0.43.6"
+// Testcontainers 1.21.4 is the first 1.x release that works with Docker Engine 29
+val testcontainersVersion = "1.21.4"
 
 ThisBuild / versionScheme := Some(VersionScheme.SemVerSpec)
 sourceDistName := "apache-pekko-persistence-dynamodb"
@@ -50,7 +52,8 @@ lazy val root = Project(
       "org.scalatest" %% "scalatest" % "3.2.19" % "test",
       "commons-io" % "commons-io" % "2.20.0" % Test,
       "org.hdrhistogram" % "HdrHistogram" % "2.2.2" % Test,
-      "com.dimafeng" %% "testcontainers-scala-scalatest" % testcontainersScalaVersion % Test),
+      "com.dimafeng" %% "testcontainers-scala-scalatest" % testcontainersScalaVersion % Test,
+      "org.testcontainers" % "testcontainers" % testcontainersVersion % Test),
     scalacOptions ++= Seq("-deprecation", "-feature"),
     Test / parallelExecution := false,
     // required by test-containers-scala

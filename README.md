@@ -6,12 +6,17 @@ A replicated Pekko Persistence journal backed by
 - This plugin implements both a journal as well as a snapshot store,
 - This includes a Pekko Persistence Query plugin. However, this requires an additional GSI for efficient usage.
 
+This is the documentation for Apache Pekko Persistence DynamoDB 1.x, which is maintained on the [1.1.x branch](https://github.com/apache/pekko-persistence-dynamodb/tree/1.1.x).
+
 Supported versions:
 - Scala: `2.12.x`, `2.13.x`, `3.3.0+`
 - Pekko: `1.0.x+`
-- Java: `1.8+`
+- Java: `8+`
+- Amazon SDK for Java v1
 
-[![Build Status](https://github.com/apache/pekko-persistence-dynamodb/actions/workflows/check-build-test.yml/badge.svg?branch=main)](https://github.com/apache/pekko-persistence-dynamodb/actions)
+Apache Pekko Persistence DynamoDB 2.x is developed on the [main branch](https://github.com/apache/pekko-persistence-dynamodb/tree/main). It requires Pekko 2.0.x and Java 17, and it uses the Amazon SDK for Java v2, as the Amazon SDK for Java v1 reached [end of support on 31 December 2025](https://aws.amazon.com/blogs/developer/announcing-end-of-support-for-aws-sdk-for-java-v1-x-on-december-31-2025/). See the [2.0.x release notes](https://github.com/apache/pekko-persistence-dynamodb/blob/main/docs/release-notes-2.0.md) and the [1.x to 2.x migration guide](https://github.com/apache/pekko-persistence-dynamodb/blob/main/docs/migration-guide-1.x-to-2.x.md).
+
+[![Build Status](https://github.com/apache/pekko-persistence-dynamodb/actions/workflows/check-build-test.yml/badge.svg?branch=1.1.x)](https://github.com/apache/pekko-persistence-dynamodb/actions)
 
 ## Installation
 
@@ -52,7 +57,7 @@ my-dynamodb-journal {                     # and add some overrides
 }
 ~~~
 
-For details on the endpoint URL please refer to the [DynamoDB documentation](https://docs.aws.amazon.com/general/latest/gr/rande.html#ddb_region). There are many more settings that can be used for fine-tuning and adapting this journal plugin to your use-case, please refer to the [reference.conf](https://github.com/apache/pekko-persistence-dynamodb/blob/main/src/main/resources/reference.conf) file.
+For details on the endpoint URL please refer to the [DynamoDB documentation](https://docs.aws.amazon.com/general/latest/gr/rande.html#ddb_region). There are many more settings that can be used for fine-tuning and adapting this journal plugin to your use-case, please refer to the [reference.conf](https://github.com/apache/pekko-persistence-dynamodb/blob/1.1.x/src/main/resources/reference.conf) file.
 
 Before you can use these settings you will have to create a table, e.g. using the AWS console, with the following schema:
 
@@ -125,7 +130,7 @@ Changing this number changes both the number of concurrent connections and the u
 
 ## Retry behavior
 
-This plugin uses exponential backoff when plausible and retriable errors from DynamoDB occur. This includes network glitches (50x; since Pekko 1.1.0) and throughput exceptions (400; extended in Pekko 1.1.0).
+This plugin uses exponential backoff when plausible and retriable errors from DynamoDB occur. This includes network glitches (50x; since version 1.1.0 of this plugin) and throughput exceptions (400; extended in version 1.1.0 of this plugin).
 
 The backoff strategy is very simple. 
 - There are a maximum of 10 retries.
@@ -145,10 +150,8 @@ Anyone migrating from using akka-persistence-dynamodb should first upgrade to ak
 
 ### Dev Setup
 
-* Run `./docker-compose up` to download and start [Localstack](https://github.com/localstack/localstack/).
-* Make sure that env variables from .env.test are exported `source .env.test`
-* Now you are all set for running the test suite from `sbt`.
-* In order to stop the DynamoDB and clean up execute `./docker-compose down`.
+* The integration tests use [Testcontainers](https://www.testcontainers.org/) to start and stop a [DynamoDB local](https://hub.docker.com/r/amazon/dynamodb-local) container, so Docker needs to be running.
+* No other setup is needed. Run the test suite from `sbt` with `sbt test`.
 
 Please also read the [CONTRIBUTING.md](CONTRIBUTING.md) file.
 
