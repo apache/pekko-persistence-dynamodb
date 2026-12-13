@@ -28,7 +28,7 @@ import pekko.Done
 import pekko.actor.ExtendedActorSystem
 import pekko.pattern.after
 import pekko.persistence.dynamodb._
-import pekko.persistence.{ AtomicWrite, PersistentRepr }
+import pekko.persistence.{ AtomicWrite, PersistentRepr, SerializedEvent }
 import pekko.serialization.{ AsyncSerializer, Serialization, Serializers }
 
 trait DynamoDBJournalRequests extends DynamoDBRequests {
@@ -175,26 +175,34 @@ trait DynamoDBJournalRequests extends DynamoDBRequests {
   private def toMsgItem(repr: PersistentRepr): Future[Item] = {
     try {
       val reprPayload: AnyRef = repr.payload.asInstanceOf[AnyRef]
-      val serializer = serialization.serializerFor(reprPayload.getClass)
-      val fut = serializer match {
-        case aS: AsyncSerializer =>
-          Serialization.withTransportInformation(context.system.asInstanceOf[ExtendedActorSystem]) { () =>
-            aS.toBinaryAsync(reprPayload)
+      // a SerializedEvent is stored with the bytes, serializer id and manifest that it carries
+      val fut: Future[SerializedEvent] = reprPayload match {
+        case serializedEvent: SerializedEvent => Future.successful(serializedEvent)
+        case _                                =>
+          val serializer = serialization.serializerFor(reprPayload.getClass)
+          val bytes = serializer match {
+            case aS: AsyncSerializer =>
+              Serialization.withTransportInformation(context.system.asInstanceOf[ExtendedActorSystem]) { () =>
+                aS.toBinaryAsync(reprPayload)
+              }
+            case _ =>
+              Future {
+                serialization.serialize(reprPayload).get
+              }
           }
-        case _ =>
-          Future {
-            serialization.serialize(reprPayload).get
-          }
+          bytes.map(new SerializedEvent(_, serializer.identifier, Serializers.manifestFor(serializer, reprPayload)))(
+            ExecutionContext.parasitic)
       }
 
-      fut.map { serialized =>
+      fut.map { serializedEvent =>
+        val serialized = serializedEvent.bytes
         val eventData = unsafeB(serialized)
-        val serializerId = N(serializer.identifier)
+        val serializerId = N(serializedEvent.serializerId)
 
         val fieldLength = repr.persistenceId.getBytes.length + repr.sequenceNr.toString.getBytes.length +
           repr.writerUuid.getBytes.length + repr.manifest.getBytes.length
 
-        val manifest = Serializers.manifestFor(serializer, reprPayload)
+        val manifest = serializedEvent.serializerManifest
         val manifestLength = if (manifest.isEmpty) 0 else manifest.getBytes.length
 
         val itemSize = keyLength(
