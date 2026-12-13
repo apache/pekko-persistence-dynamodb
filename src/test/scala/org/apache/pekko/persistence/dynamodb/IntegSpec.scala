@@ -20,7 +20,7 @@ import org.scalatest.Suite
 trait IntegSpec extends ForAllTestContainer { self: Suite =>
   // TODO: Use dynamic ports. This is a annoying to do as the actor system is init prior to beforeAll.
   override val container: FixedHostPortGenericContainer = FixedHostPortGenericContainer(
-    "amazon/dynamodb-local:1.22.0",
+    "amazon/dynamodb-local:3.3.2",
     portBindings = Seq((8888, 8000)),
     waitStrategy = new HttpWaitStrategy().forPath("/").forStatusCode(400))
 }

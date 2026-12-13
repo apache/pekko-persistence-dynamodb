@@ -39,9 +39,9 @@ my-dynamodb-journal {
   journal-table = "integrationLoadSpec"
   endpoint =  "http://localhost:8888"
   endpoint = ${?AWS_DYNAMODB_ENDPOINT}
-  aws-access-key-id = "set something in case no real creds are there"
+  aws-access-key-id = "fakeAccessKeyId"
   aws-access-key-id = ${?AWS_ACCESS_KEY_ID}
-  aws-secret-access-key = "set something in case no real creds are there"
+  aws-secret-access-key = "fakeSecretAccessKey"
   aws-secret-access-key = ${?AWS_SECRET_ACCESS_KEY}
 }
 pekko.persistence.snapshot-store.plugin = ""
