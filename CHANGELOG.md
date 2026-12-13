@@ -1,5 +1,9 @@
 # Apache Pekko Persistence DynamoDB Releases
 
+## v2.0.0
+
+See the [2.0.x release notes](docs/release-notes-2.0.md) and the [1.x to 2.x migration guide](docs/migration-guide-1.x-to-2.x.md).
+
 ## v1.1.0
 
 ### Changes
