@@ -68,7 +68,7 @@ retry and API changes in detail. The points that are most likely to need attenti
 * New `region` setting on `dynamodb-journal`, which the snapshot store and the read journal inherit by default. When it is not set, the AWS SDK default region provider chain is used, with a fallback to `us-east-1` when a custom `endpoint`, such as DynamoDB Local, is configured ([PR349](https://github.com/apache/pekko-persistence-dynamodb/pull/349))
 * New `aws-client-config.connection-acquisition-timeout` setting, for the time to wait for a connection from the pool. By default it is derived from `connection-timeout` ([PR349](https://github.com/apache/pekko-persistence-dynamodb/pull/349))
 * Support for Pekko's `SerializedEvent`. The bytes, serializer id and manifest that it carries are stored as they are, and replay returns the deserialized event ([#383](https://github.com/apache/pekko-persistence-dynamodb/issues/383), [PR399](https://github.com/apache/pekko-persistence-dynamodb/pull/399))
-* New `dynamodb-journal.serialized-event-defensive-copy` setting, off by default. When it is on, the byte array of a persisted `SerializedEvent` is copied before it is written ([PR399](https://github.com/apache/pekko-persistence-dynamodb/pull/399))
+* New `dynamodb-journal.serialized-event-defensive-copy` setting, off by default. When it is on, the byte array of a persisted `SerializedEvent` is copied when the journal prepares the DynamoDB item, so that the array can be reused once the write has completed ([PR399](https://github.com/apache/pekko-persistence-dynamodb/pull/399))
 * The `log-config` output now includes the region and the client settings ([PR349](https://github.com/apache/pekko-persistence-dynamodb/pull/349))
 
 ### Changes
