@@ -189,14 +189,21 @@ trait DynamoDBJournalRequests extends DynamoDBRequests {
    */
   private def toMsgItem(repr: PersistentRepr): Future[Item] = {
     try {
-      val reprPayload: AnyRef = repr.payload.asInstanceOf[AnyRef]
-      // a SerializedEvent is stored with the bytes, serializer id and manifest that it carries
-      val persistedAsSerializedEvent = reprPayload.isInstanceOf[SerializedEvent]
-      val fut: Future[SerializedEvent] = reprPayload match {
-        case serializedEvent: SerializedEvent => Future.successful(serializedEvent)
-        case _                                =>
+      repr.payload.asInstanceOf[AnyRef] match {
+        case serializedEvent: SerializedEvent =>
+          // a SerializedEvent is stored with the bytes, serializer id and manifest that it carries
+          Future {
+            val eventData = DynamoDBJournalRequests.serializedEventData(serializedEvent, SerializedEventDefensiveCopy)
+            msgItem(
+              repr,
+              eventData,
+              serializedEvent.bytes.length,
+              serializedEvent.serializerId,
+              serializedEvent.serializerManifest)
+          }
+        case reprPayload =>
           val serializer = serialization.serializerFor(reprPayload.getClass)
-          val bytes = serializer match {
+          val fut = serializer match {
             case aS: AsyncSerializer =>
               Serialization.withTransportInformation(context.system.asInstanceOf[ExtendedActorSystem]) { () =>
                 aS.toBinaryAsync(reprPayload)
@@ -206,50 +213,60 @@ trait DynamoDBJournalRequests extends DynamoDBRequests {
                 serialization.serialize(reprPayload).get
               }
           }
-          bytes.map(new SerializedEvent(_, serializer.identifier, Serializers.manifestFor(serializer, reprPayload)))(
-            ExecutionContext.parasitic)
-      }
 
-      fut.map { serializedEvent =>
-        val serialized = serializedEvent.bytes
-        val eventData =
-          if (persistedAsSerializedEvent)
-            DynamoDBJournalRequests.serializedEventData(serializedEvent, SerializedEventDefensiveCopy)
-          else unsafeB(serialized)
-        val serializerId = N(serializedEvent.serializerId)
-
-        val fieldLength = repr.persistenceId.getBytes.length + repr.sequenceNr.toString.getBytes.length +
-          repr.writerUuid.getBytes.length + repr.manifest.getBytes.length
-
-        val manifest = serializedEvent.serializerManifest
-        val manifestLength = if (manifest.isEmpty) 0 else manifest.getBytes.length
-
-        val itemSize = keyLength(
-          repr.persistenceId,
-          repr.sequenceNr) + serialized.length + serializerId.n.getBytes.length + manifestLength +
-          fieldLength
-
-        if (itemSize > MaxItemSize) {
-          throw new DynamoDBJournalRejection(s"MaxItemSize exceeded: $itemSize > $MaxItemSize")
-        }
-        val item: Item = messageKey(repr.persistenceId, repr.sequenceNr)
-
-        item.put(PersistentId, S(repr.persistenceId))
-        item.put(SequenceNr, N(repr.sequenceNr))
-        item.put(Event, eventData)
-        item.put(WriterUuid, S(repr.writerUuid))
-        item.put(SerializerId, serializerId)
-        if (repr.manifest.nonEmpty) {
-          item.put(Manifest, S(repr.manifest))
-        }
-        if (manifest.nonEmpty) {
-          item.put(SerializerManifest, S(manifest))
-        }
-        item
+          fut.map { serialized =>
+            msgItem(
+              repr,
+              unsafeB(serialized),
+              serialized.length,
+              serializer.identifier,
+              Serializers.manifestFor(serializer, reprPayload))
+          }
       }
     } catch {
       case NonFatal(e) => Future.failed(e)
     }
+  }
+
+  /**
+   * Build the DynamoDB item of an event, throwing a rejection exception
+   * if the MaxItemSize constraint of the database would be violated.
+   */
+  private def msgItem(
+      repr: PersistentRepr,
+      eventData: AttributeValue,
+      eventLength: Int,
+      serializerIdentifier: Int,
+      manifest: String): Item = {
+    val serializerId = N(serializerIdentifier)
+
+    val fieldLength = repr.persistenceId.getBytes.length + repr.sequenceNr.toString.getBytes.length +
+      repr.writerUuid.getBytes.length + repr.manifest.getBytes.length
+
+    val manifestLength = if (manifest.isEmpty) 0 else manifest.getBytes.length
+
+    val itemSize = keyLength(
+      repr.persistenceId,
+      repr.sequenceNr) + eventLength + serializerId.n.getBytes.length + manifestLength +
+      fieldLength
+
+    if (itemSize > MaxItemSize) {
+      throw new DynamoDBJournalRejection(s"MaxItemSize exceeded: $itemSize > $MaxItemSize")
+    }
+    val item: Item = messageKey(repr.persistenceId, repr.sequenceNr)
+
+    item.put(PersistentId, S(repr.persistenceId))
+    item.put(SequenceNr, N(repr.sequenceNr))
+    item.put(Event, eventData)
+    item.put(WriterUuid, S(repr.writerUuid))
+    item.put(SerializerId, serializerId)
+    if (repr.manifest.nonEmpty) {
+      item.put(Manifest, S(repr.manifest))
+    }
+    if (manifest.nonEmpty) {
+      item.put(SerializerManifest, S(manifest))
+    }
+    item
   }
 
   /**
