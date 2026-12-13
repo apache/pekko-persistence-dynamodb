@@ -134,6 +134,14 @@ my-dynamodb-journal.aws-client-config.max-connections = <your value here>
 
 See [reference.conf](https://github.com/apache/pekko-persistence-dynamodb/blob/main/src/main/resources/reference.conf) for all the settings, and the [migration guide](docs/migration-guide-1.x-to-2.x.md#aws-client-config) for how they compare to 1.x.
 
+An event that is persisted as a Pekko `SerializedEvent` is stored with the bytes, serializer id and manifest that it carries, without being serialized again. By default its byte array is handed to the AWS SDK without copying it, and the journal and the AWS SDK read it asynchronously while the write is in progress. Treat the array as immutable from the point that the event is submitted for persistence (for example with `persist`), not just once the write has completed.
+
+The array can be copied instead. The journal takes the copy when it prepares the DynamoDB item, which happens asynchronously after the event has been submitted and not synchronously in the call that persists it. The array must therefore still not be modified until the write has completed, but it may be modified or reused after that:
+
+~~~
+my-dynamodb-journal.serialized-event-defensive-copy = on
+~~~
+
 ## Retry behavior
 
 This plugin uses exponential backoff when plausible and retriable errors from DynamoDB occur. This includes network glitches (50x; since Pekko 1.1.0), throughput exceptions (400; extended in Pekko 1.1.0), transient connection failures and per-attempt timeouts (since 2.0.0), and batch reads or writes that leave items unprocessed.

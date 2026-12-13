@@ -33,6 +33,7 @@ class DynamoDBJournalConfig(c: Config) extends DynamoDBConfig {
   val ReplayParallelism = c.getInt("replay-parallelism")
   val Tracing = c.getBoolean("tracing")
   val LogConfig = c.getBoolean("log-config")
+  val SerializedEventDefensiveCopy = c.getBoolean("serialized-event-defensive-copy")
 
   val MaxBatchGet = c.getInt("aws-api-limits.max-batch-get")
   val MaxBatchWrite = c.getInt("aws-api-limits.max-batch-write")
@@ -54,6 +55,7 @@ class DynamoDBJournalConfig(c: Config) extends DynamoDBConfig {
     ",SequenceShards:" + SequenceShards +
     ",ReplayParallelism" + ReplayParallelism +
     ",Tracing:" + Tracing +
+    ",SerializedEventDefensiveCopy:" + SerializedEventDefensiveCopy +
     ",MaxBatchGet:" + MaxBatchGet +
     ",MaxBatchWrite:" + MaxBatchWrite +
     ",MaxItemSize:" + MaxItemSize +
