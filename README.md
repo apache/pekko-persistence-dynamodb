@@ -18,7 +18,7 @@ Apache Pekko Persistence DynamoDB 2.x Supported versions:
 - Java: `17+`
 - Amazon SDK for Java v2
 
-Upgrading from 1.x? See the [1.x to 2.x migration guide](docs/migration-guide-1.x-to-2.x.md).
+See the [2.0.x release notes](docs/release-notes-2.0.md) for what has changed in 2.x. Upgrading from 1.x? See the [1.x to 2.x migration guide](docs/migration-guide-1.x-to-2.x.md).
 
 [![Build Status](https://github.com/apache/pekko-persistence-dynamodb/actions/workflows/check-build-test.yml/badge.svg?branch=main)](https://github.com/apache/pekko-persistence-dynamodb/actions)
 

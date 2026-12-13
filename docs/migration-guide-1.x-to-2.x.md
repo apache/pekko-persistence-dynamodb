@@ -27,6 +27,10 @@ to the AWS SDK for Java v2. It also moves to Pekko 2.0, so it requires:
 
 2.x is not binary compatible with 1.x.
 
+Moving to Pekko 2.0 has its own set of changes, which are described in the
+[Pekko 1.x to 2.x migration guide](https://pekko.apache.org/docs/pekko/current/migration/migration-guide-1.x-2.x.html).
+See the [release notes](release-notes-2.0.md) for a summary of everything that changed in this plugin.
+
 ## Data and table schema
 
 **No data migration is needed.** The journal, snapshot store and read journal store items with the
@@ -36,6 +40,19 @@ written by 1.x and vice versa.
 The automated tests only cover part of this: they replay journal events in the 1.x format. They do not
 read snapshots written by 1.x, or read data written by 2.x with 1.x. If you depend on old snapshots, or
 on being able to roll back to 1.x, try it on a copy of your tables first.
+
+### `SerializedEvent`
+
+Pekko 2.0 adds `org.apache.pekko.persistence.SerializedEvent`, which wraps an event that has already been
+serialized. When such an event is persisted, 2.x stores the bytes, serializer id and manifest that it carries,
+in the same attributes as for any other event, and replay returns the deserialized event. Nothing changes for
+events that are not a `SerializedEvent`.
+
+By default the byte array of the `SerializedEvent` is handed to the AWS SDK without copying it, and it is read
+asynchronously while the write is in progress. Treat the array as immutable from the point that the event is
+submitted for persistence. Alternatively, set `dynamodb-journal.serialized-event-defensive-copy = on` to have the
+journal copy the array when it prepares the DynamoDB item. That also happens asynchronously, so the array must
+still not be modified until the write has completed, but it may be modified or reused after that.
 
 ## Configuration
 
