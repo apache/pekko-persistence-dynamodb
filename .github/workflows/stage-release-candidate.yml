@@ -229,7 +229,10 @@ jobs:
           # crossScalaVersions also contains newer Scala 3 versions for testing, and those
           # would overwrite the 3.3-built `_3` artifacts with ones 3.3 users cannot consume.
           sbt "set ThisBuild / version := \"$VERSION\"; ++2.13 publishSigned; ++3.3 publishSigned"
-          sbt "set ThisBuild / version := \"$VERSION\"; sonatypePrepare; sonatypeBundleUpload; sonatypeClose"
+          # `sonatypePrepare` reloads the build settings and drops the session `set`, so the
+          # version has to be set again or `sonatypeBundleUpload` looks for the bundle under
+          # the tag derived version (e.g. 2.0.0-RC1) instead of the published one.
+          sbt "set ThisBuild / version := \"$VERSION\"; sonatypePrepare; set ThisBuild / version := \"$VERSION\"; sonatypeBundleUpload; sonatypeClose"
         env:
           REF: ${{ github.ref_name }}
           PEKKO_GPG_SECRET_KEY: ${{ secrets.PEKKO_GPG_SECRET_KEY }}
