@@ -62,12 +62,11 @@ lazy val root = Project(
     // no 2.x artifact has been released yet, and 2.0.0 deliberately breaks binary compatibility
     // with 1.x by moving from the AWS SDK for Java v1 to v2. Restore this once 2.0.0 is out.
     mimaPreviousArtifacts := Set.empty,
-    scalacOptions ++= Seq("-deprecation", "-feature"),
+    scalacOptions ++= Seq("-deprecation", "-feature", "-release:17"),
     scalacOptions ++= {
       if (scalaBinaryVersion.value == "3")
         Seq(
           "-Yfuture-lazy-vals",
-          "-release:17",
           "-Wconf:msg=Implicit parameters should be provided with a `using` clause:s",
           "-Wconf:msg=is deprecated for wildcard arguments of types:s",
           "-Wconf:msg=The trailing ` _` for eta-expansion is unnecessary:s",
