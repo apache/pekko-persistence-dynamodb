@@ -10,7 +10,7 @@
 import com.github.pjfanning.pekkobuild._
 import net.bzzt.reproduciblebuilds.ReproducibleBuildsPlugin.reproducibleBuildsCheckResolver
 
-val amzV2Version = "2.61.0"
+val amzV2Version = "2.61.7"
 val testcontainersScalaVersion = "0.44.1"
 
 ThisBuild / versionScheme := Some(VersionScheme.SemVerSpec)
@@ -59,9 +59,6 @@ lazy val root = Project(
       "com.dimafeng" %% "testcontainers-scala-scalatest" % testcontainersScalaVersion % Test),
     // OrganizeImports needs unused-import diagnostics only while SemanticDB is enabled.
     scalacOptions ++= (if (semanticdbEnabled.value) Seq("-Wunused:imports") else Nil),
-    // no 2.x artifact has been released yet, and 2.0.0 deliberately breaks binary compatibility
-    // with 1.x by moving from the AWS SDK for Java v1 to v2. Restore this once 2.0.0 is out.
-    mimaPreviousArtifacts := Set.empty,
     scalacOptions ++= Seq("-deprecation", "-feature", "-release:17"),
     scalacOptions ++= {
       if (scalaBinaryVersion.value == "3")
@@ -76,6 +73,7 @@ lazy val root = Project(
           "-Wconf:msg=bad option.*-Yfuture-lazy-vals:s")
       else Seq.empty
     },
+    mimaPreviousArtifacts := Set(organization.value %% name.value % "2.0.0"),
     Test / parallelExecution := false,
     // required by test-containers-scala
     Test / fork := true,
