@@ -59,13 +59,11 @@ lazy val root = Project(
       "com.dimafeng" %% "testcontainers-scala-scalatest" % testcontainersScalaVersion % Test),
     // OrganizeImports needs unused-import diagnostics only while SemanticDB is enabled.
     scalacOptions ++= (if (semanticdbEnabled.value) Seq("-Wunused:imports") else Nil),
-    mimaPreviousArtifacts := Set(organization.value %% name.value % "2.0.0"),
-    scalacOptions ++= Seq("-deprecation", "-feature"),
+    scalacOptions ++= Seq("-deprecation", "-feature", "-release:17"),
     scalacOptions ++= {
       if (scalaBinaryVersion.value == "3")
         Seq(
           "-Yfuture-lazy-vals",
-          "-release:17",
           "-Wconf:msg=Implicit parameters should be provided with a `using` clause:s",
           "-Wconf:msg=is deprecated for wildcard arguments of types:s",
           "-Wconf:msg=The trailing ` _` for eta-expansion is unnecessary:s",
@@ -75,6 +73,7 @@ lazy val root = Project(
           "-Wconf:msg=bad option.*-Yfuture-lazy-vals:s")
       else Seq.empty
     },
+    mimaPreviousArtifacts := Set(organization.value %% name.value % "2.0.0"),
     Test / parallelExecution := false,
     // required by test-containers-scala
     Test / fork := true,
